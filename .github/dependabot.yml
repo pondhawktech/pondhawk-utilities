@@ -19,3 +19,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.*"
         update-types: ["version-update:semver-major"]
+
+  # GitHub Actions: the workflows pin full commit SHAs, so updates come only from here.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
