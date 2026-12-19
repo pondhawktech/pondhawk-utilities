@@ -16,7 +16,7 @@ You can suggest a fix in the issue. We use it to understand the problem, then wr
 
 ## Report a security problem
 
-Do not put the details in a public issue. Open an issue that asks for a private contact, and say nothing about the problem itself.
+Do not open a public issue. [Report it privately](https://github.com/pondhawktech/pondhawk-utilities/security/advisories/new) on GitHub.
 
 ## Change the code yourself
 
