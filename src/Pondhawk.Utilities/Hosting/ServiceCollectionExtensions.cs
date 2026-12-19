@@ -16,6 +16,8 @@ namespace Pondhawk.Utilities.Hosting;
 /// Each call registers the service as a singleton plus a <see cref="ServiceStartDescriptor"/>.
 /// A single <see cref="ServiceStarterHostedService"/> (auto-registered via <c>TryAddEnumerable</c>)
 /// resolves all descriptors on host startup and invokes start actions, then stop actions in reverse order on shutdown.
+/// If a service cannot be created or its start action throws, the services resolved so far, including the one that failed,
+/// get their stop actions and the exception stops the host from starting.
 /// </remarks>
 /// <example>
 /// <code>

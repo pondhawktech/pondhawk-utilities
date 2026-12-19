@@ -31,26 +31,31 @@ internal sealed partial class ServiceStarterHostedService : IHostedService
         foreach (var descriptor in descriptors)
         {
             var serviceName = descriptor.ServiceType.Name;
-            var service = _provider.GetService(descriptor.ServiceType);
-
-            if (service is null)
-            {
-                LogServiceNotResolved(serviceName);
-                continue;
-            }
-
-            // Added before the start action runs: a service that fails to start still gets its stop action.
-            _resolved.Add((descriptor, service));
-
-            LogServiceStarting(serviceName);
             try
             {
+                var service = _provider.GetService(descriptor.ServiceType);
+
+                if (service is null)
+                {
+                    LogServiceNotResolved(serviceName);
+                    continue;
+                }
+
+                // Added before the start action runs: a service that fails to start still gets its stop action.
+                _resolved.Add((descriptor, service));
+
+                LogServiceStarting(serviceName);
                 await descriptor.StartAction(service, cancellationToken).ConfigureAwait(false);
                 LogServiceStarted(serviceName);
             }
             catch (Exception ex)
             {
                 LogServiceStartFailed(serviceName, ex);
+
+                // The host does not call StopAsync when a start fails, so clean up here.
+                // The start token may be canceled already, and the stop actions must still run.
+                await StopAsync(CancellationToken.None).ConfigureAwait(false);
+                throw;
             }
         }
 
