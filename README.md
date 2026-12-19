@@ -35,3 +35,7 @@ This repo was `pondhawktech/tools`. The tag `api-final` holds the last version o
 ```bash
 dotnet run --project build/Build.csproj -- --target=Test
 ```
+
+## Contributing
+
+Issues are welcome. We do not accept pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md).
