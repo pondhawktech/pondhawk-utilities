@@ -226,6 +226,57 @@ public class ServiceStarterTests
         order.ShouldBe(["async", "counter"]);
     }
 
+    [Fact]
+    public async Task Stop_ProviderDisposed_StillRunsStopAction()
+    {
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(s => s.Start(), s => s.Stop());
+
+        var provider = services.BuildServiceProvider();
+        var svc = provider.GetRequiredService<CounterService>();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        await hosted.StartAsync(CancellationToken.None);
+        await provider.DisposeAsync();
+
+        await hosted.StopAsync(CancellationToken.None);
+
+        svc.StopCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Stop_CalledTwice_RunsStopActionOnce()
+    {
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(s => s.Start(), s => s.Stop());
+
+        var provider = services.BuildServiceProvider();
+        var svc = provider.GetRequiredService<CounterService>();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        await hosted.StartAsync(CancellationToken.None);
+        await hosted.StopAsync(CancellationToken.None);
+        await hosted.StopAsync(CancellationToken.None);
+
+        svc.StopCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Stop_StartActionFailed_StillRunsStopAction()
+    {
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(_ => throw new InvalidOperationException("start failed"), s => s.Stop());
+
+        var provider = services.BuildServiceProvider();
+        var svc = provider.GetRequiredService<CounterService>();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        await hosted.StartAsync(CancellationToken.None);
+        await hosted.StopAsync(CancellationToken.None);
+
+        svc.StopCount.ShouldBe(1);
+    }
+
 
     // ========== Host integration ==========
 
