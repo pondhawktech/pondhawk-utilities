@@ -11,6 +11,7 @@ internal sealed partial class ServiceStarterHostedService : IHostedService
     private readonly IServiceProvider _provider;
     private readonly IEnumerable<ServiceStartDescriptor> _descriptors;
     private readonly ILogger _logger;
+    private List<(ServiceStartDescriptor Descriptor, object Service)> _resolved = [];
 
     public ServiceStarterHostedService(
         IServiceProvider provider,
@@ -42,6 +43,7 @@ internal sealed partial class ServiceStarterHostedService : IHostedService
             try
             {
                 await descriptor.StartAction(service, cancellationToken).ConfigureAwait(false);
+                _resolved.Add((descriptor, service));
                 LogServiceStarted(serviceName);
             }
             catch (Exception ex)
@@ -55,19 +57,13 @@ internal sealed partial class ServiceStarterHostedService : IHostedService
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        var descriptors = _descriptors.Reverse().ToList();
-        LogStopping(descriptors.Count);
+        var resolved = Interlocked.Exchange(ref _resolved, []);
+        LogStopping(resolved.Count);
 
-        foreach (var descriptor in descriptors)
+        for (var i = resolved.Count - 1; i >= 0; i--)
         {
+            var (descriptor, service) = resolved[i];
             var serviceName = descriptor.ServiceType.Name;
-            var service = _provider.GetService(descriptor.ServiceType);
-
-            if (service is null)
-            {
-                LogServiceNotResolved(serviceName);
-                continue;
-            }
 
             LogServiceStopping(serviceName);
             try
@@ -81,7 +77,7 @@ internal sealed partial class ServiceStarterHostedService : IHostedService
             }
         }
 
-        LogStopped(descriptors.Count);
+        LogStopped(resolved.Count);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting {Count} registered service(s)")]

@@ -226,6 +226,41 @@ public class ServiceStarterTests
         order.ShouldBe(["async", "counter"]);
     }
 
+    [Fact]
+    public async Task Stop_WhenProviderDisposed_DoesNotThrowAndRunsStopAction()
+    {
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(s => s.Start(), s => s.Stop());
+
+        var provider = services.BuildServiceProvider();
+        var svc = provider.GetRequiredService<CounterService>();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        await hosted.StartAsync(CancellationToken.None);
+        await provider.DisposeAsync();
+
+        await Should.NotThrowAsync(() => hosted.StopAsync(CancellationToken.None));
+        svc.StartCount.ShouldBe(1);
+        svc.StopCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Stop_CalledTwice_RunsStopActionOnce()
+    {
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(s => s.Start(), s => s.Stop());
+
+        var provider = services.BuildServiceProvider();
+        var svc = provider.GetRequiredService<CounterService>();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        await hosted.StartAsync(CancellationToken.None);
+        await hosted.StopAsync(CancellationToken.None);
+        await hosted.StopAsync(CancellationToken.None);
+
+        svc.StopCount.ShouldBe(1);
+    }
+
 
     // ========== Host integration ==========
 
