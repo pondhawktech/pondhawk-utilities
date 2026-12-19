@@ -110,6 +110,8 @@ builder.Services.AddHostedService(sp => new AppLifecycleService(
 - `AddSingletonWithStart<T>` registers your service as a singleton and stores the start/stop lambdas.
 - `ServiceStarterHostedService` (auto-registered) implements `IHostedService`.
 - On `StartAsync`, it resolves each registered service and calls its start lambda.
+- If a start lambda throws, the host does not start. The services resolved so far, including the one that failed,
+  get their stop lambdas in reverse order, then the exception is rethrown. Versions before 2.0.0 logged the error and carried on.
 - On `StopAsync`, it calls stop lambdas in reverse registration order.
 - Falls back to `NullLoggerFactory` when `AddLogging()` hasn't been called (e.g. in tests).
 

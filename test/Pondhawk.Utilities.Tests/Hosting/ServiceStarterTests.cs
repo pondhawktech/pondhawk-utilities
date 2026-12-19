@@ -43,6 +43,13 @@ public class ServiceStarterTests
         }
     }
 
+    private class NeverStartedService;
+
+    private class BrokenService
+    {
+        public BrokenService() => throw new InvalidOperationException("constructor failed");
+    }
+
 
     // ========== Registration ==========
 
@@ -261,20 +268,69 @@ public class ServiceStarterTests
         svc.StopCount.ShouldBe(1);
     }
 
+
+    // ========== Failed start ==========
+
     [Fact]
-    public async Task Stop_StartActionFailed_StillRunsStopAction()
+    public async Task Start_ActionFails_StopsResolvedServicesInReverseAndThrows()
+    {
+        var calls = new List<string>();
+
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(
+            _ => calls.Add("start counter"),
+            _ => calls.Add("stop counter"));
+        services.AddSingletonWithStart<AsyncService>(
+            _ => throw new InvalidOperationException("start failed"),
+            _ => calls.Add("stop async"));
+        services.AddSingletonWithStart<NeverStartedService>(
+            _ => calls.Add("start never"),
+            _ => calls.Add("stop never"));
+
+        var provider = services.BuildServiceProvider();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() => hosted.StartAsync(CancellationToken.None));
+        await hosted.StopAsync(CancellationToken.None); // must not run the stop actions again
+
+        ex.Message.ShouldBe("start failed");
+        calls.ShouldBe(["start counter", "stop async", "stop counter"]);
+    }
+
+    [Fact]
+    public async Task Start_ServiceCannotBeCreated_StopsStartedServicesAndThrows()
     {
         var services = new ServiceCollection();
-        services.AddSingletonWithStart<CounterService>(_ => throw new InvalidOperationException("start failed"), s => s.Stop());
+        services.AddSingletonWithStart<CounterService>(s => s.Start(), s => s.Stop());
+        services.AddSingletonWithStart<BrokenService>(_ => { });
 
         var provider = services.BuildServiceProvider();
         var svc = provider.GetRequiredService<CounterService>();
         var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
 
-        await hosted.StartAsync(CancellationToken.None);
-        await hosted.StopAsync(CancellationToken.None);
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() => hosted.StartAsync(CancellationToken.None));
 
+        ex.Message.ShouldBe("constructor failed");
         svc.StopCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Start_Canceled_StopActionGetsUsableTokenAndThrows()
+    {
+        using var cts = new CancellationTokenSource();
+        var stopTokenCanceled = true;
+
+        var services = new ServiceCollection();
+        services.AddSingletonWithStart<CounterService>(
+            (_, ct) => { cts.Cancel(); ct.ThrowIfCancellationRequested(); return Task.CompletedTask; },
+            (_, ct) => { stopTokenCanceled = ct.IsCancellationRequested; return Task.CompletedTask; });
+
+        var provider = services.BuildServiceProvider();
+        var hosted = provider.GetServices<IHostedService>().Single(h => h is ServiceStarterHostedService);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => hosted.StartAsync(cts.Token));
+
+        stopTokenCanceled.ShouldBeFalse();
     }
 
 
@@ -296,5 +352,22 @@ public class ServiceStarterTests
         await host.StopAsync();
 
         svc.StopCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task FullHost_StartActionFails_HostDoesNotStart()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        var stopCount = 0;
+        builder.Services.AddSingletonWithStart<CounterService>(
+            _ => throw new InvalidOperationException("start failed"),
+            _ => stopCount++);
+
+        using var host = builder.Build();
+
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() => host.StartAsync());
+
+        ex.Message.ShouldBe("start failed");
+        stopCount.ShouldBe(1);
     }
 }
